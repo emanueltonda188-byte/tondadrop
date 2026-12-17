@@ -90,6 +90,45 @@
               font-family: inherit; padding: 6px 4px; }
   .empty { color: #636366; text-align: center; padding: 18px 12px; font-size: 14px; }
   .hidden { display: none !important; }
+  /* scanner popup */
+  #scanbtn { width: 100%; margin: 2px 0 10px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  #scanbtn svg { width: 20px; height: 20px; fill: #fff; }
+  #scanner {
+    position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.55); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    padding: 20px;
+  }
+  .scan-card {
+    width: 100%; max-width: 400px; background: #1c1c1e; border-radius: 28px;
+    border: 1px solid rgba(255,255,255,.1); padding: 16px;
+    box-shadow: 0 24px 60px rgba(0,0,0,.6); animation: pop .22s ease-out;
+  }
+  @keyframes pop { from { transform: scale(.92); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .scan-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 12px; }
+  .scan-head b { font-size: 17px; }
+  .iconbtn {
+    width: 34px; height: 34px; border-radius: 50%; border: 0; cursor: pointer;
+    background: rgba(120,120,128,.28); color: #fff; font-size: 15px; line-height: 1;
+    display: flex; align-items: center; justify-content: center; font-family: inherit;
+  }
+  .scan-view { position: relative; border-radius: 20px; overflow: hidden; background: #000; aspect-ratio: 1/1; }
+  .scan-view video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .scan-frame {
+    position: absolute; inset: 18%; border-radius: 18px; pointer-events: none;
+    box-shadow: 0 0 0 999px rgba(0,0,0,.35);
+  }
+  .scan-frame::before, .scan-frame::after {
+    content: ''; position: absolute; width: 34px; height: 34px; border: 3px solid #fff;
+  }
+  .scan-frame::before { top: -2px; left: -2px; border-right: 0; border-bottom: 0; border-top-left-radius: 18px; }
+  .scan-frame::after { bottom: -2px; right: -2px; border-left: 0; border-top: 0; border-bottom-right-radius: 18px; }
+  .scan-line {
+    position: absolute; left: 20%; right: 20%; height: 2px; background: #0a84ff; border-radius: 2px;
+    box-shadow: 0 0 12px #0a84ff; animation: scanmove 1.8s ease-in-out infinite alternate;
+  }
+  @keyframes scanmove { from { top: 22%; } to { top: 76%; } }
+  .scan-hint { text-align: center; color: #98989f; font-size: 14px; margin: 14px 6px 4px; }
+  .scan-actions { display: flex; justify-content: center; gap: 10px; margin-top: 10px; }
   footer { text-align: center; color: #636366; font-size: 13px; padding: 0 20px 34px; line-height: 1.5; }
 </style>
 </head>
@@ -122,6 +161,7 @@
     <p>On the other device, scan this QR — or open this same site and enter the code:</p>
     <div id="code">······</div>
     <div id="qr"></div>
+    <button class="btn" id="scanbtn"><svg viewBox="0 0 24 24"><path d="M4 4h4V2H4a2 2 0 0 0-2 2v4h2V4zm12 0v4h2V4a2 2 0 0 0-2-2h-4v2h4zM4 20v-4H2v4a2 2 0 0 0 2 2h4v-2H4zm16 0h-4v2h4a2 2 0 0 0 2-2v-4h-2v4zM7 7h3v3H7V7zm7 0h3v3h-3V7zM7 14h3v3H7v-3zm7 0h3v3h-3v-3z"/></svg>Scan QR code</button>
     <button class="btn ghost" id="copylink">Copy join link</button>
     <div class="joinrow">
       <input id="joincode" maxlength="6" placeholder="CODE" autocomplete="off">
@@ -149,11 +189,26 @@
   <h2>Sent</h2>
   <div class="list" id="sent"><p class="empty">Nothing sent yet.</p></div>
 </main>
+<div id="scanner" class="hidden">
+  <div class="scan-card">
+    <div class="scan-head"><b>Scan QR code</b><button class="iconbtn" id="scanclose">✕</button></div>
+    <div class="scan-view">
+      <video id="scanvideo" playsinline muted></video>
+      <div class="scan-frame"></div>
+      <div class="scan-line"></div>
+    </div>
+    <p class="scan-hint" id="scanhint">Point your camera at the QR code on the other device</p>
+    <div class="scan-actions">
+      <button class="btn ghost hidden" id="torchbtn">Flashlight</button>
+    </div>
+  </div>
+</div>
 <footer>Files travel directly device-to-device and are stored only on the receiving device.<br>
 Fastest on the same Wi-Fi or phone hotspot. Keep this tab open during big transfers.</footer>
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 let peer = null, conn = null, myCode = null;
@@ -495,6 +550,80 @@ $('joinbtn').onclick = () => {
 $('copylink').onclick = async () => {
   try { await navigator.clipboard.writeText(joinUrl(myCode)); $('copylink').textContent = 'Copied!'; }
   catch (e) { prompt('Copy this link:', joinUrl(myCode)); }
+};
+
+// ---------- QR scanner popup ----------
+let scanStream = null, scanRAF = null, torchOn = false;
+const scanCanvas = document.createElement('canvas');
+let detector = null;
+try { if ('BarcodeDetector' in window) detector = new BarcodeDetector({ formats: ['qr_code'] }); } catch (e) {}
+
+async function openScanner() {
+  $('scanner').classList.remove('hidden');
+  $('scanhint').textContent = 'Point your camera at the QR code on the other device';
+  try {
+    scanStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment' }, audio: false
+    });
+  } catch (e) {
+    $('scanhint').textContent = 'Camera blocked. Allow camera access, or type the code instead.';
+    return;
+  }
+  const video = $('scanvideo');
+  video.srcObject = scanStream;
+  await video.play();
+  const track = scanStream.getVideoTracks()[0];
+  const caps = track.getCapabilities ? track.getCapabilities() : {};
+  $('torchbtn').classList.toggle('hidden', !caps.torch);
+  scanLoop();
+}
+function closeScanner() {
+  cancelAnimationFrame(scanRAF);
+  if (scanStream) scanStream.getTracks().forEach(t => t.stop());
+  scanStream = null; torchOn = false;
+  $('scanner').classList.add('hidden');
+}
+function handleScan(text) {
+  let code = null;
+  try { code = new URL(text).searchParams.get('room'); } catch (e) {}
+  if (!code && /^[A-Za-z0-9]{6}$/.test(text.trim())) code = text.trim();
+  if (!code) {
+    $('scanhint').textContent = 'That QR is not a TondaDrop code — keep pointing…';
+    return false;
+  }
+  if (navigator.vibrate) navigator.vibrate(60);
+  closeScanner();
+  joinRoom(code.trim().toUpperCase());
+  return true;
+}
+async function scanLoop() {
+  const video = $('scanvideo');
+  if (!scanStream) return;
+  if (video.readyState >= 2 && video.videoWidth) {
+    try {
+      if (detector) {
+        const codes = await detector.detect(video);
+        if (codes.length && handleScan(codes[0].rawValue)) return;
+      } else if (window.jsQR) {
+        const w = 640, h = Math.round(video.videoHeight * w / video.videoWidth) || 640;
+        scanCanvas.width = w; scanCanvas.height = h;
+        const ctx = scanCanvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(video, 0, 0, w, h);
+        const img = ctx.getImageData(0, 0, w, h);
+        const found = jsQR(img.data, w, h, { inversionAttempts: 'dontInvert' });
+        if (found && handleScan(found.data)) return;
+      }
+    } catch (e) {}
+  }
+  scanRAF = requestAnimationFrame(scanLoop);
+}
+$('scanbtn').onclick = openScanner;
+$('scanclose').onclick = closeScanner;
+$('scanner').addEventListener('click', e => { if (e.target.id === 'scanner') closeScanner(); });
+$('torchbtn').onclick = async () => {
+  if (!scanStream) return;
+  torchOn = !torchOn;
+  try { await scanStream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: torchOn }] }); } catch (e) {}
 };
 
 const roomParam = new URLSearchParams(location.search).get('room');
