@@ -2,51 +2,95 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>TondaDrop — phone ⇄ PC file transfer</title>
 <style>
-  * { box-sizing: border-box; }
-  body { margin:0; font-family: system-ui, sans-serif; background:#14100d; color:#f3e9dd; }
-  header { padding:22px 16px 6px; text-align:center; }
-  header h1 { margin:0; font-size:30px; letter-spacing:.5px; }
-  header p { margin:6px 0 0; color:#c9b8a3; font-size:14px; }
-  main { max-width:560px; margin:0 auto; padding:16px 16px 44px; }
-  .card { background:#1e1712; border:1px solid #332619; border-radius:16px;
-          padding:20px 16px; text-align:center; margin-bottom:16px; }
-  .card p { color:#c9b8a3; margin:0 0 12px; font-size:15px; }
-  #code { font-size:44px; font-weight:800; letter-spacing:6px; color:#e07840; margin:4px 0; }
-  #qr { display:flex; justify-content:center; margin:14px 0 6px; }
-  #qr img, #qr canvas { background:#fff; padding:10px; border-radius:12px; }
-  .btn { background:#e07840; color:#fff; border:0; font-weight:700; font-size:16px;
-         padding:12px 22px; border-radius:99px; cursor:pointer; }
-  .btn.ghost { background:transparent; border:1px solid #8a6d4f; color:#f3e9dd; }
-  .joinrow { display:flex; gap:8px; justify-content:center; margin-top:14px; }
-  .joinrow input { background:#14100d; border:1px solid #8a6d4f; color:#f3e9dd;
-                   border-radius:99px; padding:12px 16px; font-size:16px; width:150px;
-                   text-align:center; text-transform:uppercase; letter-spacing:3px; }
-  #dot { display:inline-block; width:10px; height:10px; border-radius:99px;
-         background:#8a7a66; margin-right:8px; vertical-align:middle; }
-  #dot.on { background:#5ec46a; }
-  #connline { text-align:center; color:#c9b8a3; margin:4px 0 16px; font-size:15px; }
-  #drop { border:2px dashed #8a6d4f; border-radius:16px; padding:36px 16px;
-          text-align:center; cursor:pointer; background:#1e1712; }
-  #drop.over { border-color:#e07840; background:#2a1c12; }
-  #drop b { font-size:18px; }
-  #bar { height:8px; background:#332619; border-radius:99px; margin:14px 0;
-         overflow:hidden; display:none; }
-  #fill { height:100%; width:0; background:#e07840; transition:width .15s; }
-  #status { text-align:center; color:#c9b8a3; min-height:20px; font-size:14px; }
-  h2 { font-size:16px; color:#c9b8a3; margin:26px 0 10px; }
-  .file { display:flex; justify-content:space-between; align-items:center; gap:10px;
-          background:#1e1712; border:1px solid #332619; border-radius:12px;
-          padding:12px 14px; margin-bottom:8px; }
-  .file .name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .file .size { color:#c9b8a3; font-size:13px; white-space:nowrap; }
-  .file a { background:#e07840; color:#fff; text-decoration:none; font-weight:600;
-            padding:8px 14px; border-radius:99px; white-space:nowrap; }
-  .empty { color:#8a7a66; text-align:center; padding:14px 0; }
-  .hidden { display:none !important; }
-  footer { text-align:center; color:#8a7a66; font-size:13px; padding:0 16px 30px; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; color: #fff; background: #000;
+    font-family: -apple-system, "SF Pro Display", "SF Pro Text", system-ui, sans-serif;
+    background-image: radial-gradient(900px 500px at 50% -10%, rgba(10,132,255,.22), transparent 60%);
+    min-height: 100vh;
+  }
+  header { padding: 34px 20px 4px; text-align: center; }
+  header h1 { margin: 0; font-size: 34px; font-weight: 700; letter-spacing: -.5px; }
+  header p { margin: 6px 0 0; color: #98989f; font-size: 15px; }
+  main { max-width: 560px; margin: 0 auto; padding: 18px 16px 40px; }
+  .card {
+    background: rgba(28,28,30,.92); border: 1px solid rgba(255,255,255,.08);
+    border-radius: 22px; padding: 20px 18px; margin-bottom: 14px;
+    box-shadow: 0 12px 32px rgba(0,0,0,.45);
+  }
+  /* devices row (AirDrop style) */
+  .devices { display: flex; align-items: flex-start; justify-content: space-between; }
+  .device { flex: 1; text-align: center; min-width: 0; }
+  .avatar {
+    width: 72px; height: 72px; margin: 0 auto 10px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(145deg, #0a84ff, #5e5ce6);
+    box-shadow: 0 8px 20px rgba(10,132,255,.35);
+  }
+  .avatar.other { background: linear-gradient(145deg, #30d158, #0a84ff); box-shadow: 0 8px 20px rgba(48,209,88,.3); }
+  .avatar.waiting { background: #2c2c2e; box-shadow: none; }
+  .avatar svg { width: 34px; height: 34px; fill: #fff; }
+  .device .dname { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .device .dsub { font-size: 13px; color: #98989f; margin-top: 2px; }
+  .linkdots { flex: 0 0 54px; padding-top: 32px; text-align: center; color: #48484a; font-size: 18px; letter-spacing: 3px; }
+  .linkdots.on { color: #30d158; }
+  #connline { text-align: center; color: #98989f; font-size: 14px; margin: 14px 0 2px; }
+  /* waiting / pairing */
+  .pair { text-align: center; }
+  .pair p { color: #98989f; margin: 0 0 10px; font-size: 15px; }
+  #code { font-size: 46px; font-weight: 700; letter-spacing: 8px; color: #0a84ff; margin: 2px 0 6px; }
+  #qr { display: flex; justify-content: center; margin: 12px 0 14px; }
+  #qr img, #qr canvas { background: #fff; padding: 12px; border-radius: 18px; }
+  .btn {
+    background: #0a84ff; color: #fff; border: 0; font-weight: 600; font-size: 16px;
+    padding: 13px 24px; border-radius: 999px; cursor: pointer; font-family: inherit;
+  }
+  .btn:active { opacity: .75; }
+  .btn.ghost { background: rgba(120,120,128,.24); color: #0a84ff; }
+  .joinrow { display: flex; gap: 8px; justify-content: center; margin-top: 16px; }
+  .joinrow input {
+    background: rgba(120,120,128,.18); border: 0; color: #fff; border-radius: 999px;
+    padding: 13px 16px; font-size: 16px; width: 150px; text-align: center;
+    text-transform: uppercase; letter-spacing: 3px; font-family: inherit; outline: none;
+  }
+  /* drop zone */
+  #drop {
+    border: 1.5px dashed rgba(255,255,255,.28); border-radius: 22px; padding: 38px 16px;
+    text-align: center; cursor: pointer; background: rgba(28,28,30,.92);
+    color: #98989f; font-size: 15px; margin-bottom: 14px;
+  }
+  #drop.over { border-color: #0a84ff; background: rgba(10,132,255,.12); }
+  #drop b { font-size: 18px; color: #fff; display: block; margin-bottom: 4px; }
+  /* transfer progress */
+  #transfer .tname { font-weight: 600; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #transfer .tmeta { color: #98989f; font-size: 13px; margin-top: 3px; }
+  .bar { height: 6px; background: rgba(120,120,128,.3); border-radius: 99px; margin: 14px 0 8px; overflow: hidden; }
+  .fill { height: 100%; width: 0; background: #0a84ff; border-radius: 99px; transition: width .12s linear; }
+  #transfer .tstats { display: flex; justify-content: space-between; color: #98989f; font-size: 13px; }
+  #transfer .tpct { color: #fff; font-weight: 600; }
+  #status { text-align: center; color: #98989f; min-height: 20px; font-size: 14px; margin: 4px 0 10px; }
+  h2 { font-size: 13px; font-weight: 600; color: #98989f; text-transform: uppercase;
+       letter-spacing: .6px; margin: 22px 4px 8px; }
+  .list { background: rgba(28,28,30,.92); border: 1px solid rgba(255,255,255,.08);
+          border-radius: 18px; overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+  .row + .row { border-top: 1px solid rgba(255,255,255,.07); }
+  .ficon { flex: 0 0 38px; width: 38px; height: 38px; border-radius: 10px;
+           background: rgba(10,132,255,.18); display: flex; align-items: center; justify-content: center; }
+  .ficon svg { width: 20px; height: 20px; fill: #0a84ff; }
+  .row .info { flex: 1; min-width: 0; }
+  .row .name { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .sub { font-size: 13px; color: #98989f; margin-top: 1px; }
+  .row .save { color: #0a84ff; font-weight: 600; font-size: 15px; background: none; border: 0;
+               cursor: pointer; font-family: inherit; padding: 6px 4px; }
+  .row .del { color: #ff453a; font-size: 15px; background: none; border: 0; cursor: pointer;
+              font-family: inherit; padding: 6px 4px; }
+  .empty { color: #636366; text-align: center; padding: 18px 12px; font-size: 14px; }
+  .hidden { display: none !important; }
+  footer { text-align: center; color: #636366; font-size: 13px; padding: 0 20px 34px; line-height: 1.5; }
 </style>
 </head>
 <body>
@@ -55,10 +99,26 @@
   <p>Send files between your phone and PC. Nothing to install, either side.</p>
 </header>
 <main>
-  <p id="connline"><span id="dot"></span><span id="conntext">Starting…</span></p>
+  <!-- devices -->
+  <section class="card">
+    <div class="devices">
+      <div class="device">
+        <div class="avatar" id="myavatar"></div>
+        <div class="dname" id="myname">This device</div>
+        <div class="dsub" id="mysub"></div>
+      </div>
+      <div class="linkdots" id="linkdots">•••</div>
+      <div class="device">
+        <div class="avatar other waiting" id="otheravatar"></div>
+        <div class="dname" id="othername">No device yet</div>
+        <div class="dsub" id="othersub">waiting to connect</div>
+      </div>
+    </div>
+    <p id="connline">Starting…</p>
+  </section>
 
-  <!-- Waiting room: this device shows a code + QR for the other device -->
-  <section id="waiting" class="card hidden">
+  <!-- pairing -->
+  <section id="waiting" class="card pair hidden">
     <p>On the other device, scan this QR — or open this same site and enter the code:</p>
     <div id="code">······</div>
     <div id="qr"></div>
@@ -70,20 +130,27 @@
     <p style="margin-top:14px;font-size:13px">Got a code from the other device instead? Enter it above.</p>
   </section>
 
-  <!-- Connected: send + receive -->
+  <!-- connected -->
   <section id="connected" class="hidden">
-    <div id="drop"><b>Tap to pick files</b><br>or drag &amp; drop them here</div>
+    <div id="drop"><b>Tap to pick files</b>or drag &amp; drop them here</div>
     <input type="file" id="picker" multiple hidden>
-    <div id="bar"><div id="fill"></div></div>
+    <div id="transfer" class="card hidden">
+      <div class="tname" id="tname"></div>
+      <div class="tmeta" id="tmeta"></div>
+      <div class="bar"><div class="fill" id="tfill"></div></div>
+      <div class="tstats"><span class="tpct" id="tpct">0%</span><span id="tspeed"></span><span id="teta"></span></div>
+    </div>
     <p id="status"></p>
-    <h2>Received</h2>
-    <div id="received"><p class="empty">Nothing yet — files from the other device land here.</p></div>
-    <h2>Sent</h2>
-    <div id="sent"><p class="empty">Nothing sent yet.</p></div>
   </section>
+
+  <h2>Received &amp; stored</h2>
+  <div class="list" id="received"><p class="empty">Nothing yet — files from the other device land here and stay stored.</p></div>
+
+  <h2>Sent</h2>
+  <div class="list" id="sent"><p class="empty">Nothing sent yet.</p></div>
 </main>
-<footer>Files travel directly device-to-device. Nothing is stored on any server.<br>
-Fastest on the same Wi-Fi or phone hotspot.</footer>
+<footer>Files travel directly device-to-device and are stored only on the receiving device.<br>
+Fastest on the same Wi-Fi or phone hotspot. Keep this tab open during big transfers.</footer>
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -91,11 +158,54 @@ Fastest on the same Wi-Fi or phone hotspot.</footer>
 const $ = id => document.getElementById(id);
 let peer = null, conn = null, myCode = null;
 let sendQueue = [], sending = false;
-let incoming = null;   // file currently being received
+let incoming = null;
+
+// ---------- device identity ----------
+const ICONS = {
+  phone: '<svg viewBox="0 0 24 24"><path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm5 18.5a1.25 1.25 0 1 0 0-2.5 1.25 1.25 0 0 0 0 2.5z"/></svg>',
+  tablet: '<svg viewBox="0 0 24 24"><path d="M5 2h14a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm7 18.5a1.25 1.25 0 1 0 0-2.5 1.25 1.25 0 0 0 0 2.5z"/></svg>',
+  computer: '<svg viewBox="0 0 24 24"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-6v2h3v2H7v-2h3v-2H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/></svg>',
+  file: '<svg viewBox="0 0 24 24"><path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm7 1.5V8h4.5L13 3.5z"/></svg>'
+};
+const MODEL_NAMES = { 'V2332': 'Vivo Y03' };
+
+function deviceInfo() {
+  const ua = navigator.userAgent;
+  let kind = 'computer', os = '', model = '';
+  if (/iPhone/.test(ua)) { kind = 'phone'; os = 'iOS'; model = 'iPhone'; }
+  else if (/iPad/.test(ua)) { kind = 'tablet'; os = 'iPadOS'; model = 'iPad'; }
+  else if (/Android/.test(ua)) {
+    kind = /Mobile/.test(ua) ? 'phone' : 'tablet';
+    os = 'Android';
+    const m = ua.match(/Android[^;]*;\s*([^;)]+)/);
+    if (m) model = m[1].trim().replace(/\s*Build\/.*$/, '');
+    if (MODEL_NAMES[model]) model = MODEL_NAMES[model];
+  }
+  else if (/Windows/.test(ua)) os = 'Windows';
+  else if (/Macintosh/.test(ua)) os = 'macOS';
+  else if (/Linux/.test(ua)) os = 'Linux';
+  let browser = 'Browser';
+  if (/Edg\//.test(ua)) browser = 'Edge';
+  else if (/OPR\//.test(ua)) browser = 'Opera';
+  else if (/Chrome\//.test(ua)) browser = 'Chrome';
+  else if (/Firefox\//.test(ua)) browser = 'Firefox';
+  else if (/Safari\//.test(ua)) browser = 'Safari';
+  const name = model || (kind === 'computer' ? (os || 'Computer') + ' PC' : os + ' ' + kind);
+  return { name, kind, os, browser };
+}
+const ME = deviceInfo();
+
+function paintDevice(prefix, info, fallbackSub) {
+  $(prefix + 'avatar').innerHTML = ICONS[info ? info.kind : 'phone'] || ICONS.phone;
+  $(prefix + 'name').textContent = info ? info.name : 'No device yet';
+  $(prefix + 'sub').textContent = info ? (info.os + ' · ' + info.browser) : fallbackSub;
+}
+paintDevice('my', ME);
+$('myname').textContent = ME.name + ' (you)';
 
 // ---------- room codes ----------
 function makeCode() {
-  const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // no confusing 0/O/1/I/L
+  const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   let c = '';
   for (let i = 0; i < 6; i++) c += chars[Math.floor(Math.random() * chars.length)];
   return c;
@@ -103,149 +213,271 @@ function makeCode() {
 const peerIdFor = code => 'tondadrop-v1-' + code.toLowerCase();
 const joinUrl = code => location.origin + location.pathname + '?room=' + code;
 
-// ---------- connection setup ----------
-// Host: this device creates the room and waits.
+// ---------- connection ----------
 function startHost() {
   myCode = makeCode();
   peer = new Peer(peerIdFor(myCode));
   peer.on('open', showWaiting);
   peer.on('connection', setupConn);
   peer.on('error', err => {
-    if (err.type === 'unavailable-id') { peer.destroy(); startHost(); }  // code taken, roll again
+    if (err.type === 'unavailable-id') { peer.destroy(); startHost(); }
     else showError(err.type);
   });
 }
-
-// Guest: this device joins the other device's room by code.
 function joinRoom(code) {
   if (peer) peer.destroy();
   setConn(false, 'Connecting to ' + code + '…');
   peer = new Peer();
-  peer.on('open', () => setupConn(peer.connect(peerIdFor(code), { reliable: true })));
+  peer.on('open', () => setupConn(peer.connect(peerIdFor(code),
+    { reliable: true, serialization: 'none' })));   // raw chunks = full speed
   peer.on('error', err => showError(err.type));
 }
-
 function setupConn(c) {
   conn = c;
   conn.on('open', () => {
     $('waiting').classList.add('hidden');
     $('connected').classList.remove('hidden');
+    $('linkdots').classList.add('on');
     setConn(true, 'Connected — send files either way');
+    sendControl({ type: 'hello', device: ME });
   });
   conn.on('data', onData);
   conn.on('close', () => setConn(false, 'Other device disconnected. Refresh to start again.'));
   conn.on('error', () => setConn(false, 'Connection problem. Refresh to start again.'));
 }
-
 function showWaiting() {
   $('code').textContent = myCode;
   $('waiting').classList.remove('hidden');
   setConn(false, 'Waiting for the other device…');
   $('qr').innerHTML = '';
-  try {
-    new QRCode($('qr'), { text: joinUrl(myCode), width: 190, height: 190 });
-  } catch (e) { /* QR is a bonus; the code still works */ }
+  try { new QRCode($('qr'), { text: joinUrl(myCode), width: 190, height: 190 }); } catch (e) {}
 }
-
 function showError(type) {
   setConn(false, type === 'peer-unavailable'
     ? 'That code was not found. Check it and try again.'
     : 'Could not reach the connection service. Check internet and refresh.');
   $('waiting').classList.remove('hidden');
 }
+function setConn(on, text) { $('connline').textContent = text; }
+function sendControl(obj) { conn.send(JSON.stringify(obj)); }
 
-function setConn(on, text) {
-  $('dot').className = on ? 'on' : '';
-  $('conntext').textContent = text;
+// ---------- progress card (shared by sending + receiving) ----------
+class Progress {
+  constructor(verb, name, size) {
+    this.verb = verb; this.size = size; this.samples = []; this.lastPaint = 0;
+    $('transfer').classList.remove('hidden');
+    $('tname').textContent = name;
+    $('tmeta').textContent = verb + ' · ' + sizeText(size);
+    this.paint(0, 0);
+  }
+  update(done) {
+    const now = performance.now();
+    this.samples.push({ t: now, b: done });
+    while (this.samples.length > 2 && now - this.samples[0].t > 1500) this.samples.shift();
+    if (now - this.lastPaint < 100 && done < this.size) return;
+    this.lastPaint = now;
+    const s0 = this.samples[0];
+    const speed = now > s0.t ? (done - s0.b) / ((now - s0.t) / 1000) : 0;
+    this.paint(done, speed);
+  }
+  paint(done, speed) {
+    const pct = this.size ? Math.round(done / this.size * 100) : 100;
+    $('tfill').style.width = pct + '%';
+    $('tpct').textContent = pct + '%';
+    $('tspeed').textContent = speed > 0 ? sizeText(speed) + '/s' : '';
+    $('teta').textContent = speed > 0 && done < this.size
+      ? Math.ceil((this.size - done) / speed) + 's left' : '';
+  }
+  finish() { this.paint(this.size, 0); setTimeout(() => $('transfer').classList.add('hidden'), 1200); }
 }
 
-// ---------- sending ----------
-// Files go in 64KB chunks, pausing whenever the pipe is full,
-// so big videos don't choke a weak phone or laptop.
+// ---------- keep screen awake during transfers ----------
+let wakeLock = null;
+async function keepAwake(on) {
+  try {
+    if (on && !wakeLock && 'wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+    if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch (e) {}
+}
+
+// ---------- sending (128KB raw chunks, event-driven flow control) ----------
 async function sendFiles(files) {
   if (!conn || !conn.open) return;
   sendQueue.push(...files);
   if (sending) return;
   sending = true;
+  keepAwake(true);
   while (sendQueue.length) await sendOne(sendQueue.shift());
   sending = false;
+  keepAwake(false);
   $('status').textContent = 'All sent';
-  hideProgress();
 }
-
+function waitDrain() {
+  return new Promise(res => {
+    const dc = conn.dataChannel;
+    dc.bufferedAmountLowThreshold = 4 * 1024 * 1024;
+    const h = () => { dc.removeEventListener('bufferedamountlow', h); res(); };
+    dc.addEventListener('bufferedamountlow', h);
+  });
+}
 async function sendOne(f) {
-  conn.send(JSON.stringify({ type: 'file', name: f.name, size: f.size, mime: f.type }));
-  const CHUNK = 64 * 1024;
-  let offset = 0;
+  sendControl({ type: 'file', name: f.name, size: f.size, mime: f.type });
+  const CHUNK = 128 * 1024;
+  const prog = new Progress('Sending', f.name, f.size);
+  let offset = 0, sent = 0;
+  let nextBuf = f.slice(0, CHUNK).arrayBuffer();          // prefetch while sending
   while (offset < f.size) {
-    while (conn.dataChannel.bufferedAmount > 8 * 1024 * 1024)
-      await new Promise(r => setTimeout(r, 50));
-    const buf = await f.slice(offset, offset + CHUNK).arrayBuffer();
-    conn.send(buf);
+    const buf = await nextBuf;
     offset += buf.byteLength;
-    showProgress(offset / f.size, 'Sending ' + f.name);
+    if (offset < f.size) nextBuf = f.slice(offset, offset + CHUNK).arrayBuffer();
+    if (conn.dataChannel.bufferedAmount > 16 * 1024 * 1024) await waitDrain();
+    conn.send(buf);
+    sent += buf.byteLength;
+    prog.update(sent);
   }
-  conn.send(JSON.stringify({ type: 'done' }));
+  sendControl({ type: 'done' });
+  prog.finish();
   addRow('sent', f.name, f.size, null);
 }
 
-// ---------- receiving ----------
+// ---------- receiving (streamed to on-device storage = big files OK) ----------
+const hasOPFS = !!(navigator.storage && navigator.storage.getDirectory);
+let storeDir = null;
+async function getStore() {
+  if (!hasOPFS) return null;
+  if (!storeDir) {
+    try {
+      storeDir = await navigator.storage.getDirectory();
+      if (navigator.storage.persist) navigator.storage.persist();
+    } catch (e) { storeDir = null; }
+  }
+  return storeDir;
+}
+const META_KEY = 'tondadrop-stored';
+const loadMeta = () => { try { return JSON.parse(localStorage.getItem(META_KEY)) || []; } catch (e) { return []; } };
+const saveMeta = list => localStorage.setItem(META_KEY, JSON.stringify(list));
+
+async function beginIncoming(msg) {
+  incoming = { name: msg.name, size: msg.size, mime: msg.mime, received: 0,
+               chunks: [], writeChain: Promise.resolve(), writable: null, opfsName: null,
+               prog: new Progress('Receiving', msg.name, msg.size) };
+  keepAwake(true);
+  const dir = await getStore();
+  if (dir) {
+    try {
+      incoming.opfsName = Date.now() + '-' + msg.name.replace(/[^\w.\- ]/g, '_');
+      const handle = await dir.getFileHandle(incoming.opfsName, { create: true });
+      incoming.writable = await handle.createWritable();
+    } catch (e) { incoming.writable = null; incoming.opfsName = null; }
+  }
+}
+async function finishIncoming() {
+  const inc = incoming; incoming = null;
+  keepAwake(false);
+  inc.prog.finish();
+  let url = null, storedId = null;
+  if (inc.writable) {
+    await inc.writeChain;
+    await inc.writable.close();
+    const dir = await getStore();
+    const handle = await dir.getFileHandle(inc.opfsName);
+    const file = await handle.getFile();
+    url = URL.createObjectURL(file);
+    storedId = inc.opfsName;
+    const meta = loadMeta();
+    meta.unshift({ id: storedId, name: inc.name, size: inc.size, date: Date.now() });
+    saveMeta(meta);
+  } else {
+    url = URL.createObjectURL(new Blob(inc.chunks, { type: inc.mime || 'application/octet-stream' }));
+  }
+  addRow('received', inc.name, inc.size, url, storedId, true);
+  $('status').textContent = 'Received ' + inc.name + (storedId ? ' — stored on this device' : '');
+  autoSave(url, inc.name);
+}
+function autoSave(url, name) {
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
 async function onData(data) {
-  if (typeof data === 'string') {                 // control message
+  if (typeof data === 'string') {
     const msg = JSON.parse(data);
-    if (msg.type === 'file') {
-      incoming = { name: msg.name, size: msg.size, mime: msg.mime, chunks: [], received: 0 };
-      $('status').textContent = 'Receiving ' + msg.name + '…';
+    if (msg.type === 'hello') {
+      paintDevice('other', msg.device);
+      $('otheravatar').classList.remove('waiting');
+    } else if (msg.type === 'file') {
+      await beginIncoming(msg);
     } else if (msg.type === 'done' && incoming) {
-      const blob = new Blob(incoming.chunks,
-        { type: incoming.mime || 'application/octet-stream' });
-      addRow('received', incoming.name, incoming.size, URL.createObjectURL(blob));
-      $('status').textContent = 'Received ' + incoming.name;
-      incoming = null;
-      hideProgress();
+      await finishIncoming();
     }
     return;
   }
-  // binary chunk of the file itself
   let buf = data;
   if (data instanceof Blob) buf = await data.arrayBuffer();
-  else if (ArrayBuffer.isView(data)) buf = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
-  if (incoming) {
+  else if (ArrayBuffer.isView(data))
+    buf = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+  if (!incoming) {
+    // safety net: a control message that arrived as bytes
+    try {
+      const msg = JSON.parse(new TextDecoder().decode(buf));
+      if (msg && msg.type) { onData(JSON.stringify(msg)); return; }
+    } catch (e) {}
+    return;
+  }
+  incoming.received += buf.byteLength;
+  incoming.prog.update(incoming.received);
+  if (incoming.writable) {
+    const w = incoming.writable;
+    incoming.writeChain = incoming.writeChain.then(() => w.write(buf));
+  } else {
     incoming.chunks.push(buf);
-    incoming.received += buf.byteLength;
-    showProgress(incoming.received / incoming.size, 'Receiving ' + incoming.name);
   }
 }
 
-// ---------- small UI helpers ----------
-function showProgress(frac, label) {
-  $('bar').style.display = 'block';
-  $('fill').style.width = Math.round(frac * 100) + '%';
-  $('status').textContent = label + ' — ' + Math.round(frac * 100) + '%';
-}
-function hideProgress() { $('bar').style.display = 'none'; }
-
+// ---------- lists ----------
 function sizeText(n) {
   const u = ['B', 'KB', 'MB', 'GB']; let i = 0;
   while (n >= 1024 && i < 3) { n /= 1024; i++; }
   return n.toFixed(i ? 1 : 0) + ' ' + u[i];
 }
-
-function addRow(listId, name, size, url) {
+function addRow(listId, name, size, url, storedId, prepend) {
   const list = $(listId);
   const empty = list.querySelector('.empty');
   if (empty) empty.remove();
-  const row = document.createElement('div'); row.className = 'file';
-  row.innerHTML = '<span class="name"></span><span class="size">' + sizeText(size) + '</span>';
+  const row = document.createElement('div'); row.className = 'row';
+  row.innerHTML = '<div class="ficon">' + ICONS.file + '</div>' +
+    '<div class="info"><div class="name"></div><div class="sub">' + sizeText(size) + '</div></div>';
   row.querySelector('.name').textContent = name;
-  if (url) {
-    const a = document.createElement('a');
-    a.href = url; a.download = name; a.textContent = 'Save';
-    row.appendChild(a);
-    a.click();   // try to save straight away; button stays if the browser blocks it
+  if (url || storedId) {
+    const save = document.createElement('button');
+    save.className = 'save'; save.textContent = 'Save';
+    save.onclick = async () => {
+      let u = url;
+      if (!u && storedId) {
+        const dir = await getStore();
+        const handle = await dir.getFileHandle(storedId);
+        u = URL.createObjectURL(await handle.getFile());
+      }
+      autoSave(u, name);
+    };
+    row.appendChild(save);
   }
-  list.prepend(row);
+  if (storedId) {
+    const del = document.createElement('button');
+    del.className = 'del'; del.textContent = 'Delete';
+    del.onclick = async () => {
+      const dir = await getStore();
+      if (dir) { try { await dir.removeEntry(storedId); } catch (e) {} }
+      saveMeta(loadMeta().filter(m => m.id !== storedId));
+      row.remove();
+    };
+    row.appendChild(del);
+  }
+  if (prepend) list.prepend(row); else list.appendChild(row);
 }
+// show files stored from earlier sessions
+for (const m of loadMeta()) addRow('received', m.name, m.size, null, m.id, false);
 
 // ---------- wiring ----------
 const drop = $('drop'), picker = $('picker');
@@ -256,7 +488,6 @@ picker.onchange = () => { sendFiles([...picker.files]); picker.value = ''; };
   drop.classList.toggle('over', ev === 'dragover');
   if (ev === 'drop') sendFiles([...e.dataTransfer.files]);
 }));
-
 $('joinbtn').onclick = () => {
   const code = $('joincode').value.trim().toUpperCase();
   if (code.length === 6) joinRoom(code);
@@ -266,7 +497,6 @@ $('copylink').onclick = async () => {
   catch (e) { prompt('Copy this link:', joinUrl(myCode)); }
 };
 
-// Start: if the link carries ?room=CODE (scanned QR), join it; else host a room.
 const roomParam = new URLSearchParams(location.search).get('room');
 if (roomParam) joinRoom(roomParam.trim().toUpperCase());
 else startHost();
