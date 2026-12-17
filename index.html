@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>TondaDrop — phone ⇄ PC file transfer</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#000000">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TondaDrop">
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body {
@@ -49,6 +57,7 @@
   .btn:active { opacity: .75; }
   .btn.ghost { background: rgba(120,120,128,.24); color: #0a84ff; }
   #retrybtn { width: 100%; margin-top: 14px; background: #ff9f0a; }
+  #installbtn { width: 100%; margin-bottom: 14px; padding: 15px 24px; font-size: 17px; }
   .joinrow { display: flex; gap: 8px; justify-content: center; margin-top: 16px; }
   .joinrow input {
     background: rgba(120,120,128,.18); border: 0; color: #fff; border-radius: 999px;
@@ -151,6 +160,8 @@
     </div>
     <p id="connline">Starting…</p>
   </section>
+
+  <button class="btn hidden" id="installbtn">Install TondaDrop app</button>
 
   <section id="waiting" class="card pair hidden">
     <p>On the other device, scan this QR — or open this same site and enter the code:</p>
@@ -707,6 +718,24 @@ $('copylink').onclick = async () => {
   try { await navigator.clipboard.writeText(joinUrl(myCode)); $('copylink').textContent = 'Copied!'; }
   catch (e) { prompt('Copy this link:', joinUrl(myCode)); }
 };
+
+// ---------- installable app ----------
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  installPrompt = e;
+  if (!window.matchMedia('(display-mode: standalone)').matches)
+    $('installbtn').classList.remove('hidden');
+});
+$('installbtn').onclick = async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice;
+  installPrompt = null;
+  $('installbtn').classList.add('hidden');
+};
+window.addEventListener('appinstalled', () => $('installbtn').classList.add('hidden'));
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 const roomParam = new URLSearchParams(location.search).get('room');
 if (roomParam) joinRoom(roomParam.trim().toUpperCase());
