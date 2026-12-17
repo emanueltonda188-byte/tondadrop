@@ -21,7 +21,6 @@
     border-radius: 22px; padding: 20px 18px; margin-bottom: 14px;
     box-shadow: 0 12px 32px rgba(0,0,0,.45);
   }
-  /* devices row (AirDrop style) */
   .devices { display: flex; align-items: flex-start; justify-content: space-between; }
   .device { flex: 1; text-align: center; min-width: 0; }
   .avatar {
@@ -37,8 +36,7 @@
   .device .dsub { font-size: 13px; color: #98989f; margin-top: 2px; }
   .linkdots { flex: 0 0 54px; padding-top: 32px; text-align: center; color: #48484a; font-size: 18px; letter-spacing: 3px; }
   .linkdots.on { color: #30d158; }
-  #connline { text-align: center; color: #98989f; font-size: 14px; margin: 14px 0 2px; }
-  /* waiting / pairing */
+  #connline { text-align: center; color: #98989f; font-size: 14px; margin: 14px 0 2px; line-height: 1.45; }
   .pair { text-align: center; }
   .pair p { color: #98989f; margin: 0 0 10px; font-size: 15px; }
   #code { font-size: 46px; font-weight: 700; letter-spacing: 8px; color: #0a84ff; margin: 2px 0 6px; }
@@ -50,13 +48,13 @@
   }
   .btn:active { opacity: .75; }
   .btn.ghost { background: rgba(120,120,128,.24); color: #0a84ff; }
+  #retrybtn { width: 100%; margin-top: 14px; background: #ff9f0a; }
   .joinrow { display: flex; gap: 8px; justify-content: center; margin-top: 16px; }
   .joinrow input {
     background: rgba(120,120,128,.18); border: 0; color: #fff; border-radius: 999px;
     padding: 13px 16px; font-size: 16px; width: 150px; text-align: center;
     text-transform: uppercase; letter-spacing: 3px; font-family: inherit; outline: none;
   }
-  /* drop zone */
   #drop {
     border: 1.5px dashed rgba(255,255,255,.28); border-radius: 22px; padding: 38px 16px;
     text-align: center; cursor: pointer; background: rgba(28,28,30,.92);
@@ -64,7 +62,6 @@
   }
   #drop.over { border-color: #0a84ff; background: rgba(10,132,255,.12); }
   #drop b { font-size: 18px; color: #fff; display: block; margin-bottom: 4px; }
-  /* transfer progress */
   #transfer .tname { font-weight: 600; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #transfer .tmeta { color: #98989f; font-size: 13px; margin-top: 3px; }
   .bar { height: 6px; background: rgba(120,120,128,.3); border-radius: 99px; margin: 14px 0 8px; overflow: hidden; }
@@ -138,7 +135,6 @@
   <p>Send files between your phone and PC. Nothing to install, either side.</p>
 </header>
 <main>
-  <!-- devices -->
   <section class="card">
     <div class="devices">
       <div class="device">
@@ -150,13 +146,12 @@
       <div class="device">
         <div class="avatar other waiting" id="otheravatar"></div>
         <div class="dname" id="othername">No device yet</div>
-        <div class="dsub" id="othersub">waiting to connect</div>
+        <div class="dsub" id="othersub">not connected</div>
       </div>
     </div>
     <p id="connline">Starting…</p>
   </section>
 
-  <!-- pairing -->
   <section id="waiting" class="card pair hidden">
     <p>On the other device, scan this QR — or open this same site and enter the code:</p>
     <div id="code">······</div>
@@ -167,10 +162,10 @@
       <input id="joincode" maxlength="6" placeholder="CODE" autocomplete="off">
       <button class="btn" id="joinbtn">Join</button>
     </div>
-    <p style="margin-top:14px;font-size:13px">Got a code from the other device instead? Enter it above.</p>
+    <button class="btn hidden" id="retrybtn">Try connecting again</button>
+    <p style="margin-top:14px;font-size:13px">Got a code from the other device instead? Enter it above, or scan its QR.</p>
   </section>
 
-  <!-- connected -->
   <section id="connected" class="hidden">
     <div id="drop"><b>Tap to pick files</b>or drag &amp; drop them here</div>
     <input type="file" id="picker" multiple hidden>
@@ -212,8 +207,26 @@ Fastest on the same Wi-Fi or phone hotspot. Keep this tab open during big transf
 <script>
 const $ = id => document.getElementById(id);
 let peer = null, conn = null, myCode = null;
+let role = null, joinTarget = null;          // 'host' | 'guest'
 let sendQueue = [], sending = false;
 let incoming = null;
+let connectTimer = null, helloTimer = null, helloSeen = false;
+
+// Connection helpers: several STUN servers to find the fastest path,
+// TURN relays as backup when the two networks can't reach each other directly.
+const ICE_CONFIG = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478', 'turn:0.peerjs.com:3478'],
+      username: 'peerjs', credential: 'peerjsp' },
+    { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443',
+             'turn:openrelay.metered.ca:443?transport=tcp'],
+      username: 'openrelayproject', credential: 'openrelayproject' }
+  ],
+  iceCandidatePoolSize: 10
+};
 
 // ---------- device identity ----------
 const ICONS = {
@@ -257,6 +270,7 @@ function paintDevice(prefix, info, fallbackSub) {
 }
 paintDevice('my', ME);
 $('myname').textContent = ME.name + ' (you)';
+paintDevice('other', null, 'not connected');
 
 // ---------- room codes ----------
 function makeCode() {
@@ -267,59 +281,119 @@ function makeCode() {
 }
 const peerIdFor = code => 'tondadrop-v1-' + code.toLowerCase();
 const joinUrl = code => location.origin + location.pathname + '?room=' + code;
+function setStatus(text) { $('connline').textContent = text; }
 
-// ---------- connection ----------
+// ---------- connection (honest states only) ----------
 function startHost() {
+  role = 'host'; joinTarget = null;
+  $('retrybtn').classList.add('hidden');
+  setStatus('Creating your room…');
   myCode = makeCode();
-  peer = new Peer(peerIdFor(myCode));
-  peer.on('open', showWaiting);
-  peer.on('connection', setupConn);
+  peer = new Peer(peerIdFor(myCode), { config: ICE_CONFIG });
+  peer.on('open', () => {
+    $('code').textContent = myCode;
+    $('waiting').classList.remove('hidden');
+    $('qr').innerHTML = '';
+    try { new QRCode($('qr'), { text: joinUrl(myCode), width: 190, height: 190 }); } catch (e) {}
+    setStatus('Room ready — nobody has joined yet. Scan the QR or enter the code on the other device.');
+  });
+  peer.on('connection', c => {
+    setStatus('The other device is joining…');
+    setupConn(c);
+    armConnectTimeout();
+  });
+  peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });
   peer.on('error', err => {
     if (err.type === 'unavailable-id') { peer.destroy(); startHost(); }
     else showError(err.type);
   });
 }
 function joinRoom(code) {
+  role = 'guest'; joinTarget = code;
+  $('retrybtn').classList.add('hidden');
   if (peer) peer.destroy();
-  setConn(false, 'Connecting to ' + code + '…');
-  peer = new Peer();
-  peer.on('open', () => setupConn(peer.connect(peerIdFor(code),
-    { reliable: true, serialization: 'none' })));   // raw chunks = full speed
+  $('waiting').classList.remove('hidden');
+  setStatus('Joining room ' + code + '…');
+  peer = new Peer({ config: ICE_CONFIG });
+  peer.on('open', () => {
+    setupConn(peer.connect(peerIdFor(code), { reliable: true }));
+    armConnectTimeout();
+  });
+  peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });
   peer.on('error', err => showError(err.type));
 }
+function armConnectTimeout() {
+  clearTimeout(connectTimer);
+  connectTimer = setTimeout(() => {
+    if (conn && conn.open) return;
+    setStatus('Could not connect. Put both devices on the same Wi-Fi or hotspot, keep both tabs open, then try again.');
+    $('waiting').classList.remove('hidden');
+    $('retrybtn').classList.remove('hidden');
+  }, 20000);
+}
+function showError(type) {
+  clearTimeout(connectTimer);
+  setStatus(type === 'peer-unavailable'
+    ? 'That code was not found — the other device may have closed the page. Check the code and try again.'
+    : 'Could not reach the connection service. Check internet on both devices and try again.');
+  $('waiting').classList.remove('hidden');
+  $('retrybtn').classList.remove('hidden');
+}
+$('retrybtn').onclick = () => {
+  if (role === 'guest' && joinTarget) joinRoom(joinTarget);
+  else { if (peer) peer.destroy(); startHost(); }
+};
+
+// Talk on the raw data channel: full-size chunks, no library re-chunking.
+function hookDataChannel() {
+  const tryHook = () => {
+    const dc = conn && conn.dataChannel;
+    if (!dc) return false;
+    dc.binaryType = 'arraybuffer';
+    dc.onmessage = e => onData(e.data);
+    return true;
+  };
+  if (!tryHook()) {
+    const iv = setInterval(() => { if (tryHook() || !conn) clearInterval(iv); }, 50);
+    setTimeout(() => clearInterval(iv), 10000);
+  }
+}
+function dcSend(data) { conn.dataChannel.send(data); }
+function sendControl(obj) { dcSend(JSON.stringify(obj)); }
+
 function setupConn(c) {
   conn = c;
+  helloSeen = false;
+  hookDataChannel();
   conn.on('open', () => {
+    clearTimeout(connectTimer);
+    hookDataChannel();
     $('waiting').classList.add('hidden');
     $('connected').classList.remove('hidden');
     $('linkdots').classList.add('on');
-    setConn(true, 'Connected — send files either way');
-    sendControl({ type: 'hello', device: ME });
+    setStatus('Connected — send files either way');
+    // introduce ourselves; repeat until the other side answers
+    let tries = 0;
+    const sayHello = () => { try { sendControl({ type: 'hello', device: ME }); } catch (e) {} };
+    sayHello();
+    clearInterval(helloTimer);
+    helloTimer = setInterval(() => {
+      if (helloSeen || ++tries > 4) { clearInterval(helloTimer); return; }
+      sayHello();
+    }, 2500);
   });
-  conn.on('data', onData);
-  conn.on('close', () => setConn(false, 'Other device disconnected. Refresh to start again.'));
-  conn.on('error', () => setConn(false, 'Connection problem. Refresh to start again.'));
+  conn.on('close', () => {
+    $('linkdots').classList.remove('on');
+    setStatus('The other device disconnected. Refresh to start a new room.');
+  });
+  conn.on('error', () => setStatus('Connection problem. Refresh to start again.'));
 }
-function showWaiting() {
-  $('code').textContent = myCode;
-  $('waiting').classList.remove('hidden');
-  setConn(false, 'Waiting for the other device…');
-  $('qr').innerHTML = '';
-  try { new QRCode($('qr'), { text: joinUrl(myCode), width: 190, height: 190 }); } catch (e) {}
-}
-function showError(type) {
-  setConn(false, type === 'peer-unavailable'
-    ? 'That code was not found. Check it and try again.'
-    : 'Could not reach the connection service. Check internet and refresh.');
-  $('waiting').classList.remove('hidden');
-}
-function setConn(on, text) { $('connline').textContent = text; }
-function sendControl(obj) { conn.send(JSON.stringify(obj)); }
 
-// ---------- progress card (shared by sending + receiving) ----------
+// ---------- progress card ----------
 class Progress {
   constructor(verb, name, size) {
     this.verb = verb; this.size = size; this.samples = []; this.lastPaint = 0;
+    this.started = performance.now();
     $('transfer').classList.remove('hidden');
     $('tname').textContent = name;
     $('tmeta').textContent = verb + ' · ' + sizeText(size);
@@ -343,7 +417,12 @@ class Progress {
     $('teta').textContent = speed > 0 && done < this.size
       ? Math.ceil((this.size - done) / speed) + 's left' : '';
   }
-  finish() { this.paint(this.size, 0); setTimeout(() => $('transfer').classList.add('hidden'), 1200); }
+  finish() {
+    this.paint(this.size, 0);
+    setTimeout(() => $('transfer').classList.add('hidden'), 1200);
+    const secs = Math.max(0.1, (performance.now() - this.started) / 1000);
+    return { secs, avg: this.size / secs };
+  }
 }
 
 // ---------- keep screen awake during transfers ----------
@@ -355,7 +434,15 @@ async function keepAwake(on) {
   } catch (e) {}
 }
 
-// ---------- sending (128KB raw chunks, event-driven flow control) ----------
+// ---------- sending ----------
+function bestChunkSize() {
+  try {
+    const max = conn.peerConnection.sctp.maxMessageSize;
+    if (max && isFinite(max))
+      return Math.max(64 * 1024, Math.min(255 * 1024, max - 1024));
+  } catch (e) {}
+  return 128 * 1024;
+}
 async function sendFiles(files) {
   if (!conn || !conn.open) return;
   sendQueue.push(...files);
@@ -365,7 +452,6 @@ async function sendFiles(files) {
   while (sendQueue.length) await sendOne(sendQueue.shift());
   sending = false;
   keepAwake(false);
-  $('status').textContent = 'All sent';
 }
 function waitDrain() {
   return new Promise(res => {
@@ -377,25 +463,27 @@ function waitDrain() {
 }
 async function sendOne(f) {
   sendControl({ type: 'file', name: f.name, size: f.size, mime: f.type });
-  const CHUNK = 128 * 1024;
+  const CHUNK = bestChunkSize();
   const prog = new Progress('Sending', f.name, f.size);
   let offset = 0, sent = 0;
-  let nextBuf = f.slice(0, CHUNK).arrayBuffer();          // prefetch while sending
+  let nextBuf = f.slice(0, CHUNK).arrayBuffer();
   while (offset < f.size) {
     const buf = await nextBuf;
     offset += buf.byteLength;
     if (offset < f.size) nextBuf = f.slice(offset, offset + CHUNK).arrayBuffer();
     if (conn.dataChannel.bufferedAmount > 16 * 1024 * 1024) await waitDrain();
-    conn.send(buf);
+    dcSend(buf);
     sent += buf.byteLength;
     prog.update(sent);
   }
   sendControl({ type: 'done' });
-  prog.finish();
+  const r = prog.finish();
+  $('status').textContent = 'Sent ' + f.name + ' · ' + sizeText(f.size) +
+    ' in ' + r.secs.toFixed(1) + 's · ' + sizeText(r.avg) + '/s';
   addRow('sent', f.name, f.size, null);
 }
 
-// ---------- receiving (streamed to on-device storage = big files OK) ----------
+// ---------- receiving (streamed to on-device storage) ----------
 const hasOPFS = !!(navigator.storage && navigator.storage.getDirectory);
 let storeDir = null;
 async function getStore() {
@@ -429,15 +517,14 @@ async function beginIncoming(msg) {
 async function finishIncoming() {
   const inc = incoming; incoming = null;
   keepAwake(false);
-  inc.prog.finish();
+  const r = inc.prog.finish();
   let url = null, storedId = null;
   if (inc.writable) {
     await inc.writeChain;
     await inc.writable.close();
     const dir = await getStore();
     const handle = await dir.getFileHandle(inc.opfsName);
-    const file = await handle.getFile();
-    url = URL.createObjectURL(file);
+    url = URL.createObjectURL(await handle.getFile());
     storedId = inc.opfsName;
     const meta = loadMeta();
     meta.unshift({ id: storedId, name: inc.name, size: inc.size, date: Date.now() });
@@ -446,7 +533,9 @@ async function finishIncoming() {
     url = URL.createObjectURL(new Blob(inc.chunks, { type: inc.mime || 'application/octet-stream' }));
   }
   addRow('received', inc.name, inc.size, url, storedId, true);
-  $('status').textContent = 'Received ' + inc.name + (storedId ? ' — stored on this device' : '');
+  $('status').textContent = 'Received ' + inc.name + ' · ' + sizeText(inc.size) +
+    ' in ' + r.secs.toFixed(1) + 's · ' + sizeText(r.avg) + '/s' +
+    (storedId ? ' — stored on this device' : '');
   autoSave(url, inc.name);
 }
 function autoSave(url, name) {
@@ -459,6 +548,7 @@ async function onData(data) {
   if (typeof data === 'string') {
     const msg = JSON.parse(data);
     if (msg.type === 'hello') {
+      helloSeen = true;
       paintDevice('other', msg.device);
       $('otheravatar').classList.remove('waiting');
     } else if (msg.type === 'file') {
@@ -472,14 +562,7 @@ async function onData(data) {
   if (data instanceof Blob) buf = await data.arrayBuffer();
   else if (ArrayBuffer.isView(data))
     buf = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
-  if (!incoming) {
-    // safety net: a control message that arrived as bytes
-    try {
-      const msg = JSON.parse(new TextDecoder().decode(buf));
-      if (msg && msg.type) { onData(JSON.stringify(msg)); return; }
-    } catch (e) {}
-    return;
-  }
+  if (!incoming) return;
   incoming.received += buf.byteLength;
   incoming.prog.update(incoming.received);
   if (incoming.writable) {
@@ -531,26 +614,7 @@ function addRow(listId, name, size, url, storedId, prepend) {
   }
   if (prepend) list.prepend(row); else list.appendChild(row);
 }
-// show files stored from earlier sessions
 for (const m of loadMeta()) addRow('received', m.name, m.size, null, m.id, false);
-
-// ---------- wiring ----------
-const drop = $('drop'), picker = $('picker');
-drop.onclick = () => picker.click();
-picker.onchange = () => { sendFiles([...picker.files]); picker.value = ''; };
-['dragover', 'dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => {
-  e.preventDefault();
-  drop.classList.toggle('over', ev === 'dragover');
-  if (ev === 'drop') sendFiles([...e.dataTransfer.files]);
-}));
-$('joinbtn').onclick = () => {
-  const code = $('joincode').value.trim().toUpperCase();
-  if (code.length === 6) joinRoom(code);
-};
-$('copylink').onclick = async () => {
-  try { await navigator.clipboard.writeText(joinUrl(myCode)); $('copylink').textContent = 'Copied!'; }
-  catch (e) { prompt('Copy this link:', joinUrl(myCode)); }
-};
 
 // ---------- QR scanner popup ----------
 let scanStream = null, scanRAF = null, torchOn = false;
@@ -624,6 +688,24 @@ $('torchbtn').onclick = async () => {
   if (!scanStream) return;
   torchOn = !torchOn;
   try { await scanStream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: torchOn }] }); } catch (e) {}
+};
+
+// ---------- wiring ----------
+const drop = $('drop'), picker = $('picker');
+drop.onclick = () => picker.click();
+picker.onchange = () => { sendFiles([...picker.files]); picker.value = ''; };
+['dragover', 'dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => {
+  e.preventDefault();
+  drop.classList.toggle('over', ev === 'dragover');
+  if (ev === 'drop') sendFiles([...e.dataTransfer.files]);
+}));
+$('joinbtn').onclick = () => {
+  const code = $('joincode').value.trim().toUpperCase();
+  if (code.length === 6) joinRoom(code);
+};
+$('copylink').onclick = async () => {
+  try { await navigator.clipboard.writeText(joinUrl(myCode)); $('copylink').textContent = 'Copied!'; }
+  catch (e) { prompt('Copy this link:', joinUrl(myCode)); }
 };
 
 const roomParam = new URLSearchParams(location.search).get('room');
